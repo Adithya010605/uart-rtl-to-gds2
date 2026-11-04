@@ -1,0 +1,6 @@
+# Verilator build / run outputs
+verification/obj_dir/
+verification/obj_fixed/
+verification/cov_report/
+verification/*.fst
+verification/coverage.dat
