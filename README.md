@@ -11,6 +11,7 @@ A complete implementation of an 8-bit Universal Asynchronous Receiver-Transmitte
 - [Installation & Setup](#installation--setup)
 - [Usage](#usage)
 - [Simulation Results](#simulation-results)
+- [SystemVerilog Verification](#-systemverilog-verification)
 - [Synthesis & Physical Design](#synthesis--physical-design)
 - [Results & Statistics](#results--statistics)
 - [Future Enhancements](#future-enhancements)
@@ -23,7 +24,7 @@ This project demonstrates a complete digital ASIC design flow for an 8-bit UART 
 ### Key Highlights
 - **Custom RTL Design**: Hand-written Verilog modules with proper FSM-based control
 - **Multi-baud Support**: Selectable baud rates (9600, 19200, 38400, 57600)
-- **Complete Verification**: Testbenches for each module and full system integration
+- **Verification**: Directed Verilog testbenches plus a constrained-random SystemVerilog testbench with SVA and coverage
 - **Open-Source PDK**: Uses SkyWater 130nm technology with OpenROAD flow
 - **Physical Design**: Complete placement and routing with timing constraints
 
@@ -140,6 +141,13 @@ uart-rtl-to-gds2/
 │   ├── tb_transmitter.v          # Transmitter testbench
 │   ├── tb_reciever.v             # Receiver testbench
 │   └── tb_baud_sel_gen.v         # Baud generator testbench
+│
+├── rtl_fixed/                    # RTL with verification bug fixes (same ports)
+│
+├── verification/                 # SystemVerilog testbench
+│   ├── tb/                       # Interface, classes, assertions, tb_top
+│   ├── README.md                 # How to run
+│   └── GUIDE.md                  # How it works
 │
 ├── synthesis/                    # Synthesis Files
 │   ├── yos.ys                    # Yosys synthesis script
@@ -401,6 +409,30 @@ Example signals to capture:
 Test finished.
 ```
 
+## 🧪 SystemVerilog Verification
+
+Class-based, constrained-random, self-checking testbench in [`verification/`](verification/), run with Verilator. The same testbench runs on `rtl/` and `rtl_fixed/`.
+
+```
+tb_top ── clk, uart_if (clocking blocks), DUT, uart_assertions (7 SVA)
+  └── uart_test ── uart_env
+        generator ──gen2drv──► driver ──pins──► DUT ──pins──► monitor
+                                 │  └─► coverage (2 covergroups)  │
+                                 └─drv2scb─► scoreboard ◄─mon2scb─┘
+```
+
+- **Stimulus**: random direction, data (corners weighted), baud rate, idle gap, ±2 % sender baud error, bad stop bits
+- **Checking**: scoreboard compares every byte; assertions check the protocol every clock
+- **Tests**: `random_test`, `tx_test`, `rx_test`, `error_test` (100 % functional coverage)
+
+| | `rtl/` (original, matches GDS) | `rtl_fixed/` |
+|---|---|---|
+| All tests, multiple seeds | FAIL | PASS |
+
+Bugs found: TX start bit too short, RX samples at bit edges, RX outputs a garbage byte after a bad stop bit.
+
+Run instructions: [verification/README.md](verification/README.md) · Full walkthrough: [verification/GUIDE.md](verification/GUIDE.md) · Original RTL explained: [docs/ORIGINAL_RTL_EXPLAINED.md](docs/ORIGINAL_RTL_EXPLAINED.md)
+
 ## 🔬 Synthesis & Physical Design
 
 ### Synthesis Statistics
@@ -512,11 +544,8 @@ The critical path runs through the baud rate generator's 24-bit accumulator, whi
 - **Timing Slack**: 12.747 ns (all paths meet timing)
 
 ### Verification Coverage
-- [x] Baud rate generator verified
-- [x] Transmitter state machine verified
-- [x] Receiver state machine verified
-- [x] Full system loopback test passed
-- [x] Multiple data patterns tested (0xA5, 0x3C)
+- [x] Directed tests: baud generator, TX, RX, loopback (0xA5, 0x3C)
+- [x] Constrained-random tests: 4 tests, 100 % functional coverage on `rtl_fixed/` (see [above](#-systemverilog-verification))
 
 ### Technology Mapping
 - **PDK**: SkyWater 130nm
